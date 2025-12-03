@@ -8,6 +8,9 @@
 #include <c10/core/CPUAllocator.h>
 #include <iostream>
 #include <mutex>
+#include <cstring>
+#include <vector>
+#include <utility>
 
 namespace tiered_torch {
 
@@ -115,7 +118,7 @@ bool TieredAllocator::Initialize(const TieredConfig& config) {
     return true;
 }
 
-c10::DataPtr TieredAllocator::allocate(size_t nbytes) const {
+c10::DataPtr TieredAllocator::allocate(size_t nbytes) {
     std::lock_guard<std::mutex> lock(mutex_);
     
     if (!pager_) {
@@ -147,45 +150,15 @@ c10::DataPtr TieredAllocator::allocate(size_t nbytes) const {
     num_allocations_++;
     
     // Create DataPtr with custom deleter
-    return {ptr, ptr, [](void* ptr) {
-        // This will be called when the tensor is destroyed
-        auto* allocator = TieredAllocatorRegistry::Instance().GetAllocator();
-        if (allocator) {
-            allocator->raw_deallocate(ptr);
+    size_t allocated_pages = num_pages;
+    
+    auto deleter = [this, allocated_pages](void* freed_ptr) {
+        if (freed_ptr) {
+            FreeAllocation(freed_ptr, allocated_pages);
         }
-    }, at::DeviceType::CPU};
-}
-
-void* TieredAllocator::raw_allocate(size_t nbytes) const {
-    auto data_ptr = allocate(nbytes);
-    return data_ptr.get();
-}
-
-void TieredAllocator::raw_deallocate(void* ptr) const {
-    std::lock_guard<std::mutex> lock(mutex_);
-    
-    if (!pager_ || !pager_->IsInArena(ptr)) {
-        // Not our pointer, ignore
-        return;
-    }
-    
-    // Get page index
-    size_t page_idx = pager_->GetPageIndex(ptr);
-    PageMeta* meta = pager_->GetPageMeta(page_idx);
-    
-    if (meta) {
-        // Calculate size (this is approximate for deallocation)
-        size_t page_size = 4096;
-        size_t nbytes = page_size; // Simplified
-        
-        // Update statistics
-        bytes_allocated_ -= nbytes;
-        bytes_reserved_ -= page_size;
-        num_deallocations_++;
-        
-        // Free pages
-        pager_->FreePages(ptr, 1);
-    }
+    };
+    return c10::InefficientStdFunctionContext::makeDataPtr(
+        ptr, std::move(deleter), c10::Device(at::kCPU));
 }
 
 TieredAllocator::Stats TieredAllocator::GetStats() const {
@@ -213,6 +186,25 @@ void TieredAllocator::GarbageCollect() {
     }
 }
 
+void TieredAllocator::FreeAllocation(void* ptr, size_t num_pages) {
+    std::lock_guard<std::mutex> lock(mutex_);
+
+    if (!pager_ || !ptr || !pager_->IsInArena(ptr)) {
+        return;
+    }
+    
+    pager_->FreePages(ptr, num_pages);
+    
+    size_t bytes = num_pages * 4096;
+    bytes_allocated_ = (bytes_allocated_ > bytes) ? (bytes_allocated_ - bytes) : 0;
+    bytes_reserved_ = (bytes_reserved_ > bytes) ? (bytes_reserved_ - bytes) : 0;
+    num_deallocations_++;
+}
+
+void TieredAllocator::copy_data(void* dest, const void* src, std::size_t count) const {
+    std::memcpy(dest, src, count);
+}
+
 // Tensor creation functions
 at::Tensor tiered_empty(c10::IntArrayRef size, const c10::TensorOptions& options) {
     auto* allocator = TieredAllocatorRegistry::Instance().GetAllocator();
@@ -225,7 +217,7 @@ at::Tensor tiered_empty(c10::IntArrayRef size, const c10::TensorOptions& options
     for (auto dim : size) {
         nbytes *= dim;
     }
-    nbytes *= c10::elementSize(options.dtype());
+    nbytes *= options.dtype().itemsize();
     
     // Create tensor with custom allocator
     auto storage = c10::Storage(
@@ -306,8 +298,8 @@ void PrintTieredStats() {
         auto mem_stats = memory_manager->GetMemoryStats();
         std::cout << "  Resident ratio: " << mem_stats.resident_ratio * 100 << "%" << std::endl;
         std::cout << "  Dirty ratio: " << mem_stats.dirty_ratio * 100 << "%" << std::endl;
-        std::cout << "  Recent evictions: " << mem_stats.recent_evictions_ << std::endl;
-        std::cout << "  Recent prefetches: " << mem_stats.recent_prefetches_ << std::endl;
+        std::cout << "  Recent evictions: " << mem_stats.recent_evictions << std::endl;
+        std::cout << "  Recent prefetches: " << mem_stats.recent_prefetches << std::endl;
     }
 }
 
@@ -354,10 +346,8 @@ void EvictTensor(const at::Tensor& tensor) {
     }
     
     // Mark pages for eviction
-    void* data_ptr = tensor.data_ptr();
     size_t nbytes = tensor.numel() * tensor.element_size();
     size_t page_size = 4096;
-    size_t start_page = reinterpret_cast<uintptr_t>(data_ptr) / page_size;
     size_t num_pages = (nbytes + page_size - 1) / page_size;
     
     auto* allocator = TieredAllocatorRegistry::Instance().GetAllocator();

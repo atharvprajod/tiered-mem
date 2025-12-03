@@ -50,6 +50,7 @@ set_target_properties(tiered_memory_shared PROPERTIES OUTPUT_NAME tiered_memory)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pytorch_extension/tiered_torch.cpp")
     # Find PyTorch
     find_package(Torch REQUIRED)
+    find_package(Python3 COMPONENTS Development REQUIRED)
     
     # PyTorch extension
     add_library(tiered_torch MODULE
@@ -59,6 +60,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pytorch_extension/tiered_torch.cpp")
     
     target_link_libraries(tiered_torch
         ${TORCH_LIBRARIES}
+        Python3::Python
         ${URING_LIBRARIES}
         Threads::Threads
     )
@@ -72,6 +74,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pytorch_extension/tiered_torch.cpp")
     # Include PyTorch directories
     target_include_directories(tiered_torch PRIVATE
         ${TORCH_INCLUDE_DIRS}
+        ${Python3_INCLUDE_DIRS}
         ${CMAKE_CURRENT_SOURCE_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/pytorch_extension
     )
@@ -79,47 +82,59 @@ endif()
 
 # Test executable
 if(BUILD_TESTS)
-    enable_testing()
-    
-    # Test source files
-    set(TEST_SOURCES
-        tests/test_pager.cpp
-        tests/test_io_uring.cpp
-        tests/test_memory_manager.cpp
-        tests/main.cpp
-    )
-    
-    # Create test executable
-    add_executable(test_tiered_memory ${TEST_SOURCES})
-    target_link_libraries(test_tiered_memory
-        tiered_memory
-        ${URING_LIBRARIES}
-        Threads::Threads
-    )
-    
-    # Add tests
-    add_test(NAME test_pager COMMAND test_tiered_memory pager)
-    add_test(NAME test_io_uring COMMAND test_tiered_memory io_uring)
-    add_test(NAME test_memory_manager COMMAND test_tiered_memory memory_manager)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+        enable_testing()
+        
+        # Test source files
+        set(TEST_SOURCES
+            tests/test_pager.cpp
+            tests/test_io_uring.cpp
+            tests/test_memory_manager.cpp
+            tests/main.cpp
+        )
+        
+        # Create test executable
+        add_executable(test_tiered_memory ${TEST_SOURCES})
+        target_link_libraries(test_tiered_memory
+            tiered_memory
+            ${URING_LIBRARIES}
+            Threads::Threads
+        )
+        
+        # Add tests
+        add_test(NAME test_pager COMMAND test_tiered_memory pager)
+        add_test(NAME test_io_uring COMMAND test_tiered_memory io_uring)
+        add_test(NAME test_memory_manager COMMAND test_tiered_memory memory_manager)
+    else()
+        message(WARNING "Tests requested but tests directory not found; skipping test build")
+    endif()
 endif()
 
 # Example executables
 if(BUILD_EXAMPLES)
-    # Simple example
-    add_executable(simple_example examples/simple_example.cpp)
-    target_link_libraries(simple_example
-        tiered_memory
-        ${URING_LIBRARIES}
-        Threads::Threads
-    )
+    set(SIMPLE_EXAMPLE "${CMAKE_CURRENT_SOURCE_DIR}/examples/simple_example.cpp")
+    if(EXISTS "${SIMPLE_EXAMPLE}")
+        add_executable(simple_example ${SIMPLE_EXAMPLE})
+        target_link_libraries(simple_example
+            tiered_memory
+            ${URING_LIBRARIES}
+            Threads::Threads
+        )
+    else()
+        message(WARNING "examples/simple_example.cpp not found; skipping simple_example target")
+    endif()
     
-    # Benchmark example
-    add_executable(benchmark_example examples/benchmark_example.cpp)
-    target_link_libraries(benchmark_example
-        tiered_memory
-        ${URING_LIBRARIES}
-        Threads::Threads
-    )
+    set(BENCHMARK_EXAMPLE "${CMAKE_CURRENT_SOURCE_DIR}/examples/benchmark_example.cpp")
+    if(EXISTS "${BENCHMARK_EXAMPLE}")
+        add_executable(benchmark_example ${BENCHMARK_EXAMPLE})
+        target_link_libraries(benchmark_example
+            tiered_memory
+            ${URING_LIBRARIES}
+            Threads::Threads
+        )
+    else()
+        message(WARNING "examples/benchmark_example.cpp not found; skipping benchmark_example target")
+    endif()
 endif()
 
 # Installation

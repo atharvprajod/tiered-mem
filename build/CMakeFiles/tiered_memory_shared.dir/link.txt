@@ -1,0 +1,1 @@
+/usr/bin/c++ -fPIC -O3 -march=native -Wall -Wextra -O3 -march=native -O3 -DNDEBUG -shared -Wl,-soname,libtiered_memory.so -o libtiered_memory.so CMakeFiles/tiered_memory_shared.dir/src/pager.cpp.o CMakeFiles/tiered_memory_shared.dir/src/io_uring_layer.cpp.o CMakeFiles/tiered_memory_shared.dir/src/memory_manager.cpp.o  -luring 

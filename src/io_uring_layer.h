@@ -8,6 +8,9 @@
 #include <memory>
 #include <functional>
 #include <unordered_map>
+#include <chrono>
+#include <string>
+#include <cstdint>
 
 namespace tiered_memory {
 
@@ -114,7 +117,7 @@ private:
     // Operation tracking
     std::atomic<uint64_t> next_op_id_;
     std::unordered_map<uint64_t, std::unique_ptr<IOOperation>> pending_ops_;
-    pthread_mutex_t pending_ops_mutex_;
+    mutable pthread_mutex_t pending_ops_mutex_;
     
     // Buffer pool
     std::queue<void*> buffer_pool_;

@@ -234,7 +234,7 @@ size_t MemoryManager::EvictClock(size_t num_pages) {
     pthread_mutex_lock(&clock_mutex_);
     
     size_t start_hand = clock_hand_;
-    size_t num_pages = pager_->GetArenaSize() / 4096;
+    size_t total_pages = pager_->GetArenaSize() / 4096;
     
     while (evicted < num_pages && clock_hand_ != start_hand) {
         if (ShouldEvictPage(clock_hand_)) {
@@ -243,7 +243,7 @@ size_t MemoryManager::EvictClock(size_t num_pages) {
             }
         }
         
-        clock_hand_ = (clock_hand_ + 1) % num_pages;
+        clock_hand_ = (clock_hand_ + 1) % total_pages;
         
         if (clock_hand_ == 0 && start_hand == 0) {
             break; // Prevent infinite loop
@@ -381,8 +381,8 @@ MemoryManager::MemoryStats MemoryManager::GetMemoryStats() const {
     
     // Get recent statistics
     pthread_mutex_lock(&stats_mutex_);
-    stats.recent_evictions_ = stats_recent_evictions_;
-    stats.recent_prefetches_ = stats_recent_prefetches_;
+    stats.recent_evictions = stats_recent_evictions_;
+    stats.recent_prefetches = stats_recent_prefetches_;
     
     // Reset recent counters periodically
     auto now = std::chrono::steady_clock::now();

@@ -34,6 +34,33 @@ fi
 
 echo "✓ Prerequisites check passed"
 
+# Ensure Python can locate user-installed packages (torch wheel)
+PYTORCH_SITE="$HOME/.local/lib/python3.11/site-packages"
+if [ -d "$PYTORCH_SITE" ]; then
+    export PYTHONPATH="$PYTORCH_SITE:${PYTHONPATH:-}"
+fi
+
+# Auto-detect Torch_DIR if not provided
+if [ -z "${Torch_DIR:-}" ]; then
+    TORCH_CMAKE_PATH=$(
+        python3 - <<'PY' 2>/dev/null
+import os
+try:
+    import torch
+    root = os.path.dirname(torch.__file__)
+    print(os.path.join(root, "share", "cmake", "Torch"))
+except Exception:
+    pass
+PY
+    ) || TORCH_CMAKE_PATH=""
+    if [ -n "$TORCH_CMAKE_PATH" ] && [ -d "$TORCH_CMAKE_PATH" ]; then
+        export Torch_DIR="$TORCH_CMAKE_PATH"
+        echo "   Detected Torch_DIR at $Torch_DIR"
+    else
+        echo "Warning: Could not determine Torch_DIR automatically. Set Torch_DIR before running."
+    fi
+fi
+
 # Create build directory
 echo "2. Setting up build directory..."
 mkdir -p build
@@ -62,13 +89,19 @@ cd ..
 
 # Install Python dependencies
 echo "   Installing Python dependencies..."
+VENV_DIR=".venv"
+if [ ! -d "$VENV_DIR" ]; then
+    python3 -m venv --system-site-packages "$VENV_DIR"
+fi
+source "$VENV_DIR/bin/activate"
 pip install -e .
+deactivate
 
 echo "✓ Python extension built"
 
 # Create necessary directories
 echo "6. Setting up runtime environment..."
-mkdir -p /mnt/nvme0
+mkdir -p /mnt/nvme0 2>/dev/null || echo "Warning: Unable to create /mnt/nvme0 (insufficient permissions?). Please ensure it exists."
 mkdir -p logs
 mkdir -p data
 

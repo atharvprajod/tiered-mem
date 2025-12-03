@@ -2,12 +2,12 @@
 
 import os
 import sys
-from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import setup, find_packages
+from torch.utils.cpp_extension import CppExtension, BuildExtension
 
 # Define the extension module
 ext_modules = [
-    Pybind11Extension(
+    CppExtension(
         "tiered_torch",
         sources=[
             "pytorch_extension/tiered_torch.cpp",
@@ -23,7 +23,7 @@ ext_modules = [
             "uring",
             "pthread",
         ],
-        cxx_std=17,
+        extra_compile_args={"cxx": ["-std=c++17"]},
         define_macros=[
             ("VERSION_INFO", '"dev"'),
         ],
@@ -83,7 +83,7 @@ setup(
         ],
     },
     ext_modules=ext_modules,
-    cmdclass={"build_ext": build_ext},
+    cmdclass={"build_ext": BuildExtension},
     zip_safe=False,
     entry_points={
         "console_scripts": [

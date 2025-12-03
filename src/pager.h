@@ -2,12 +2,15 @@
 #define TIERED_MEMORY_PAGER_H
 
 #include <sys/types.h>
+#include <sys/ioctl.h>
 #include <linux/userfaultfd.h>
 #include <pthread.h>
 #include <atomic>
 #include <vector>
 #include <memory>
+#include <string>
 #include <chrono>
+#include <cstdint>
 
 namespace tiered_memory {
 

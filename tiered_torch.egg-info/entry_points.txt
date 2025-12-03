@@ -1,0 +1,3 @@
+[console_scripts]
+tiered-benchmark = tools.benchmark:main
+tiered-monitor = tools.monitor:main

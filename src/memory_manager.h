@@ -153,9 +153,9 @@ private:
     
     // Statistics
     mutable pthread_mutex_t stats_mutex_;
-    size_t stats_recent_evictions_;
-    size_t stats_recent_prefetches_;
-    std::chrono::steady_clock::time_point stats_last_reset_;
+    mutable size_t stats_recent_evictions_;
+    mutable size_t stats_recent_prefetches_;
+    mutable std::chrono::steady_clock::time_point stats_last_reset_;
     
     // Prefetch state
     std::vector<size_t> prefetch_queue_;

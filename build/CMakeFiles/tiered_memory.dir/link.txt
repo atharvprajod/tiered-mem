@@ -1,0 +1,2 @@
+/usr/bin/ar qc libtiered_memory.a CMakeFiles/tiered_memory.dir/src/pager.cpp.o CMakeFiles/tiered_memory.dir/src/io_uring_layer.cpp.o CMakeFiles/tiered_memory.dir/src/memory_manager.cpp.o
+/usr/bin/ranlib libtiered_memory.a

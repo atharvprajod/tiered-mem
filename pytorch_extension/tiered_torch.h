@@ -6,6 +6,7 @@
 #include <c10/core/Allocator.h>
 #include <memory>
 #include <mutex>
+#include <string>
 
 // Forward declarations
 namespace tiered_memory {
@@ -48,13 +49,7 @@ public:
     bool Initialize(const TieredConfig& config);
     
     // Allocate memory
-    c10::DataPtr allocate(size_t nbytes) const override;
-    
-    // Deallocate memory
-    void raw_deallocate(void* ptr) const override;
-    
-    // Get the raw pointer
-    void* raw_allocate(size_t nbytes) const override;
+    c10::DataPtr allocate(size_t nbytes) override;
     
     // Get memory stats
     struct Stats {
@@ -69,6 +64,9 @@ public:
     
     // Force garbage collection
     void GarbageCollect();
+    
+    // Implement c10::Allocator API
+    void copy_data(void* dest, const void* src, std::size_t count) const override;
     
     // Get the underlying components
     tiered_memory::UserfaultfdPager* GetPager() const { return pager_.get(); }
@@ -88,6 +86,9 @@ private:
     
     // Configuration
     TieredConfig config_;
+    
+    // Internal helpers
+    void FreeAllocation(void* ptr, size_t num_pages);
     
     // Disable copy and assignment
     TieredAllocator(const TieredAllocator&) = delete;
@@ -156,8 +157,12 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {
         .def_readwrite("enable_metrics", &tiered_torch::TieredConfig::enable_metrics);
     
     // Initialization
-    m.def("initialize", &tiered_torch::TieredAllocatorRegistry::Initialize,
-          "Initialize the tiered memory system", py::arg("config"));
+    m.def("initialize",
+          [](const tiered_torch::TieredConfig& config) {
+              return tiered_torch::TieredAllocatorRegistry::Instance().Initialize(config);
+          },
+          "Initialize the tiered memory system",
+          py::arg("config"));
     
     // Tensor creation
     m.def("empty", &tiered_torch::tiered_empty, "Create an empty tensor in tiered memory");
